@@ -1,0 +1,140 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  background-color: #070b12;
+  color: #dce5f2;
+  font-family: 'Inter', sans-serif;
+  overflow-x: hidden;
+}
+
+/* Ambient atmosphere for the app shell */
+.app-ambient {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(60vw 60vw at 85% -10%, rgba(56, 189, 248, 0.10), transparent 60%),
+    radial-gradient(55vw 55vw at 0% 110%, rgba(251, 113, 133, 0.07), transparent 60%);
+}
+
+::selection {
+  background: rgba(56, 189, 248, 0.3);
+  /* Cyan selection */
+  color: #ffffff;
+}
+
+code,
+pre,
+.font-mono {
+  font-family: 'JetBrains Mono', monospace;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: #070b12;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #1a2636;
+  border-radius: 5px;
+  border: 2px solid #070b12;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #6b7f98;
+}
+
+/* Utilities */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+}
+/* ===================== Guided report: diagrams & ring ===================== */
+.gx-ring #arc{transition:stroke-dashoffset .6s cubic-bezier(.3,.8,.3,1)}
+.gx-ring.dull{filter:saturate(.3) brightness(.8)}
+.gx-sweep{position:absolute;inset:14px;border-radius:50%;border:1px solid rgba(56,189,248,.14);animation:gxspin 2.6s linear infinite}
+.gx-sweep::before{content:"";position:absolute;top:-3px;left:50%;margin-left:-3.5px;width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 12px #38bdf8,0 0 4px #fff}
+@keyframes gxspin{to{transform:rotate(360deg)}}
+
+.dgm{height:150px;border:1px solid #1a2636;border-radius:16px;position:relative;overflow:hidden;display:grid;place-items:center;
+  background-image:radial-gradient(rgba(255,255,255,.028) 1px,transparent 1px),linear-gradient(135deg,#0d1522,#0a111c);background-size:16px 16px,100% 100%}
+.dgm .cap{position:absolute;bottom:9px;left:14px;font-family:'JetBrains Mono',monospace;font-size:9.5px;color:#3c4a5e}
+
+/* scan */
+.d-scan{position:relative;width:250px;height:108px;border-radius:11px;background:#080d14;border:1px solid #232f42;overflow:hidden;padding:14px 16px}
+.d-scan .cl{height:7px;border-radius:3px;background:#1a2535;margin-bottom:10px;position:relative}
+.d-scan .cl .flag{position:absolute;right:-7px;top:-6px;width:18px;height:18px;border-radius:5px;background:#f85149;display:grid;place-items:center;opacity:0;transform:scale(.3)}
+.d-scan .cl.bad .flag{animation:flagpop 3s ease-in-out infinite}
+@keyframes flagpop{0%,40%{opacity:0;transform:scale(.3)}50%{opacity:1;transform:scale(1.15)}58%,100%{opacity:1;transform:scale(1)}}
+.d-scan .beam{position:absolute;left:0;right:0;height:24px;background:linear-gradient(180deg,transparent,rgba(56,189,248,.45),transparent);box-shadow:0 0 22px rgba(56,189,248,.35);animation:beam 3s ease-in-out infinite}
+@keyframes beam{0%{top:-24px}50%{top:108px}100%{top:-24px}}
+
+/* lens */
+.d-lens{position:relative;width:210px;height:116px}
+.d-lens .core{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border-radius:13px;display:grid;place-items:center;color:#fff;background:radial-gradient(circle,rgba(129,140,248,.4),rgba(129,140,248,.1));border:1px solid rgba(129,140,248,.6);box-shadow:0 0 22px -4px #818cf8}
+.d-lens .lz{position:absolute;left:50%;top:50%;display:flex;align-items:center;gap:6px;font-family:'JetBrains Mono',monospace;font-size:9px;text-transform:uppercase;color:#6b7f98;padding:4px 10px;border:1px solid #232f42;border-radius:999px;background:#0a111c;white-space:nowrap;animation:lzcycle 4.8s ease-in-out infinite}
+.d-lens .lz .d{width:6px;height:6px;border-radius:50%;background:currentColor}
+.d-lens .l0{transform:translate(-108px,-36px)}.d-lens .l1{transform:translate(20px,-36px);animation-delay:1.2s}.d-lens .l2{transform:translate(-108px,18px);animation-delay:2.4s}.d-lens .l3{transform:translate(22px,18px);animation-delay:3.6s}
+@keyframes lzcycle{0%,100%{border-color:#232f42;color:#6b7f98}12%{border-color:rgba(129,140,248,.65);color:#818cf8;box-shadow:0 0 14px -5px #818cf8}28%{border-color:#232f42;color:#6b7f98}}
+
+/* exploit */
+.d-exp{display:flex;align-items:center}
+.d-exp .node{padding:10px 14px;border-radius:11px;font-family:'JetBrains Mono',monospace;font-size:11.5px;border:1px solid #232f42;background:#0a111c;position:relative}
+.d-exp .atk{color:#fb7185;border-color:rgba(251,113,133,.45)}.d-exp .tgt{color:#38bdf8;border-color:rgba(56,189,248,.45)}
+.d-exp .wire{position:relative;width:64px;height:2px;background:#232f42;margin:0 8px}
+.d-exp .wire .shot{position:absolute;top:-3.5px;width:9px;height:9px;border-radius:50%;background:#fb7185;box-shadow:0 0 10px #fb7185;animation:shot 2.6s ease-in infinite}
+@keyframes shot{0%{left:0;opacity:0}8%{opacity:1}42%{left:55px;opacity:1}52%,100%{left:55px;opacity:0}}
+.d-exp .loop{position:absolute;right:-7px;top:-9px;width:18px;height:18px;border:2px solid #fb7185;border-right-color:transparent;border-radius:50%;animation:gxspin .8s linear infinite,loopfade 2.6s ease-in-out infinite}
+@keyframes loopfade{0%,42%{opacity:0}52%,78%{opacity:1}88%,100%{opacity:0}}
+.d-exp .coin{position:absolute;left:4px;top:50%;margin-top:-5px;width:10px;height:10px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fde68a,#fbbf24);box-shadow:0 0 8px #fbbf24;opacity:0;animation:drain 2.6s ease-in-out infinite}
+@keyframes drain{0%,60%{opacity:0;left:4px}70%{opacity:1}100%{opacity:0;left:-66px}}
+.d-exp .stamp{margin-left:16px;display:flex;align-items:center;gap:5px;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:800;color:#34d399;padding:5px 10px;border:1px solid rgba(52,211,153,.4);border-radius:9px;opacity:0;transform:scale(.6);animation:stamp 2.6s ease-in-out infinite}
+@keyframes stamp{0%,74%{opacity:0;transform:scale(.6)}84%{opacity:1;transform:scale(1.1)}90%,100%{opacity:1;transform:scale(1)}}
+
+/* diff morph */
+.d-diff{display:flex;align-items:center;gap:22px}
+.d-diff .stack{position:relative;width:216px;height:78px;font-family:'JetBrains Mono',monospace;font-size:10.5px}
+.d-diff .cr{position:absolute;left:0;right:0;height:23px;border-radius:7px;display:flex;align-items:center;padding:0 11px;border:1px solid;white-space:nowrap;overflow:hidden}
+.d-diff .cr.call{color:#ffb3ad;background:rgba(248,81,73,.12);border-color:rgba(248,81,73,.3);animation:swapDown 3.4s ease-in-out infinite}
+.d-diff .cr.state{color:#8ef0c3;background:rgba(52,211,153,.1);border-color:rgba(52,211,153,.28);animation:swapUp 3.4s ease-in-out infinite}
+.d-diff .cr.keep{top:54px;color:#6b7f98;background:#0a111c;border-color:#232f42}
+@keyframes swapDown{0%,22%{top:0}52%,100%{top:27px}}@keyframes swapUp{0%,22%{top:27px}52%,100%{top:0}}
+.d-diff .lock{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#34d399;border:1px solid rgba(52,211,153,.4);background:rgba(52,211,153,.08);animation:lockpulse 3.4s ease-in-out infinite}
+@keyframes lockpulse{0%,55%{opacity:.45;box-shadow:none}72%{opacity:1;box-shadow:0 0 18px -3px #34d399}100%{opacity:1}}
+
+/* gatekeeper */
+.d-gate{display:flex;align-items:center;gap:20px}
+.d-gate .claim{font-family:'JetBrains Mono',monospace;font-size:11px;color:#9fb2c8;background:#0a111c;border:1px solid #232f42;border-radius:8px;padding:8px 11px;animation:claimpulse 3s ease-in-out infinite}
+@keyframes claimpulse{0%,100%{transform:translateX(0);opacity:.75}50%{transform:translateX(6px);opacity:1}}
+.d-gate .gsh{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;color:#38bdf8;background:radial-gradient(circle,rgba(56,189,248,.3),rgba(56,189,248,.08));border:1px solid rgba(56,189,248,.5);animation:gshscan 3s ease-in-out infinite}
+@keyframes gshscan{0%,100%{box-shadow:0 0 14px -6px #38bdf8}50%{box-shadow:0 0 24px -2px #38bdf8}}
+.d-gate .verd{display:flex;flex-direction:column;gap:8px}
+.d-gate .vchip{display:flex;align-items:center;gap:7px;font-family:'JetBrains Mono',monospace;font-size:10.5px;padding:5px 11px;border-radius:999px;border:1px solid}
+.d-gate .vchip.ok{color:#34d399;border-color:rgba(52,211,153,.35);background:rgba(52,211,153,.08);animation:vok 3s ease-in-out infinite}
+.d-gate .vchip.no{color:#fb7185;border-color:rgba(251,113,133,.35);background:rgba(251,113,133,.08);animation:vno 3s ease-in-out infinite}
+@keyframes vok{0%,28%{opacity:.3}42%,66%{opacity:1}100%{opacity:.3}}
+@keyframes vno{0%,56%{opacity:.3}72%,92%{opacity:1}100%{opacity:.3}}
+
+@media(prefers-reduced-motion:reduce){.dgm *,.gx-sweep{animation-duration:.001s!important}}
+
+/* verification funnel */
+.d-verify{display:flex;align-items:center;gap:18px}
+.d-verify .rawcol{display:flex;flex-direction:column;gap:6px}
+.d-verify .rawcol .rb{width:56px;height:7px;border-radius:3px;background:#1c2838;animation:rbfeed 3s ease-in-out infinite}
+.d-verify .rawcol .rb.fp{background:rgba(248,81,73,.45)}
+.d-verify .rawcol .rb:nth-child(2){animation-delay:.4s}.d-verify .rawcol .rb:nth-child(3){animation-delay:.8s}.d-verify .rawcol .rb:nth-child(4){animation-delay:1.2s}.d-verify .rawcol .rb:nth-child(5){animation-delay:1.6s}
+@keyframes rbfeed{0%,100%{opacity:.5;transform:translateX(0)}50%{opacity:1;transform:translateX(4px)}}
+.d-verify .fun{width:48px;height:48px;border-radius:13px;display:grid;place-items:center;color:#38bdf8;background:radial-gradient(circle,rgba(56,189,248,.28),rgba(56,189,248,.06));border:1px solid rgba(56,189,248,.5);animation:gshscan 3s ease-in-out infinite}
+.d-verify .outcol{position:relative;display:flex;flex-direction:column;gap:8px}
+.d-verify .keep{display:flex;align-items:center;gap:6px;font-family:'JetBrains Mono',monospace;font-size:10.5px;color:#34d399;border:1px solid rgba(52,211,153,.35);background:rgba(52,211,153,.08);border-radius:999px;padding:4px 11px}
+.d-verify .drop{display:flex;align-items:center;gap:6px;font-family:'JetBrains Mono',monospace;font-size:10.5px;color:#fb7185;border:1px solid rgba(251,113,133,.35);background:rgba(251,113,133,.08);border-radius:999px;padding:4px 11px;animation:fpdrop 2.8s ease-in infinite}
+@keyframes fpdrop{0%,30%{opacity:0;transform:translateY(-7px)}45%{opacity:1;transform:translateY(0)}72%{opacity:1;transform:translateY(5px)}100%{opacity:0;transform:translateY(18px)}}

@@ -1,0 +1,103 @@
+{
+  "access_control/FibonacciBalance.sol": [
+    {
+      "name": "arbitrary-send-eth",
+      "lines": [
+        32
+      ]
+    },
+    {
+      "name": "controlled-delegatecall",
+      "lines": [
+        31
+      ]
+    },
+    {
+      "name": "controlled-delegatecall",
+      "lines": [
+        38
+      ]
+    },
+    {
+      "name": "missing-zero-check",
+      "lines": [
+        23
+      ]
+    },
+    {
+      "name": "low-level-calls",
+      "lines": [
+        31
+      ]
+    },
+    {
+      "name": "low-level-calls",
+      "lines": [
+        38
+      ]
+    }
+  ],
+  "access_control/arbitrary_location_write_simple.sol": [],
+  "access_control/incorrect_constructor_name1.sol": [
+    {
+      "name": "naming-convention",
+      "lines": [
+        20
+      ]
+    },
+    {
+      "name": "Missing Constructor Allows Arbitrary Ownership Transfer",
+      "lines": [
+        20
+      ]
+    }
+  ],
+  "access_control/incorrect_constructor_name2.sol": [
+    {
+      "name": "solc-version",
+      "lines": [
+        8
+      ]
+    },
+    {
+      "name": "Constructor misnamed allows unrestricted ownership takeover",
+      "lines": [
+        18
+      ]
+    }
+  ],
+  "access_control/incorrect_constructor_name3.sol": [
+    {
+      "name": "solc-version",
+      "lines": [
+        7
+      ]
+    },
+    {
+      "name": "naming-convention",
+      "lines": [
+        17
+      ]
+    },
+    {
+      "name": "Arbitrary Ownership Takeover via Misnamed Constructor",
+      "lines": [
+        17
+      ]
+    }
+  ],
+  "access_control/mapping_write.sol": [
+    {
+      "name": "solc-version",
+      "lines": [
+        7
+      ]
+    },
+    {
+      "name": "Arbitrary Storage Write via set() allows owner takeover",
+      "lines": [
+        20
+      ]
+    }
+  ]
+}

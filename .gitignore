@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Virtual environment
+venv/
+.env
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Foundry exploit lab (forge binaries, vendored forge-std, build cache, transient files)
+forge_lab/
+
+# Generated audit artifacts (produced per run, not source)
+SmartAudit/uploads/
+SmartAudit/outputs/
+SmartAudit/red_team_manuals/
+SmartAudit/fixed_contracts/
+SmartAudit/*.pdf
+SmartAudit/FINAL_AUDIT_REPORT.md
+
+# IDE
+.idea/

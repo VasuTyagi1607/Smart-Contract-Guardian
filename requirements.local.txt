@@ -1,0 +1,12 @@
+# Minimal, working dependency set derived from the actual imports.
+# (The original requirements.txt was UTF-16 and a full `pip freeze` dump.)
+fastapi
+uvicorn
+python-multipart
+python-dotenv
+fpdf2
+pydantic
+langchain-core
+langchain-groq
+slither-analyzer
+solc-select
