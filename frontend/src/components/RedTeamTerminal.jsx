@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
-import { Terminal, Copy, Check, ChevronDown, ChevronUp, Swords, ShieldAlert, ShieldQuestion } from 'lucide-react';
+import { Terminal, Copy, Check, ChevronDown, ChevronUp, Swords, ShieldAlert, ShieldQuestion, Play, FileText } from 'lucide-react';
+import ExploitSimulation from './ExploitSimulation';
 
 // Read the verdict the exploiter embeds as "<!--STATUS:CONFIRMED-->".
 function statusOf(content) {
@@ -49,6 +50,7 @@ export default function RedTeamTerminal({ manuals }) {
     const [isExpanded, setIsExpanded] = useState(true);
     const [activeManual, setActiveManual] = useState(0);
     const [copied, setCopied] = useState(false);
+    const [view, setView] = useState('sim');   // sim | manual
 
     if (!manuals || manuals.length === 0) {
         return (
@@ -108,19 +110,30 @@ export default function RedTeamTerminal({ manuals }) {
                     {/* Content */}
                     <div className="flex-1 flex flex-col min-w-0 bg-[#0d1117]">
                         <div className="flex items-center justify-between gap-2 px-4 py-2 border-b border-border bg-surface/50">
-                            <div className="flex items-center gap-2 min-w-0">
-                                <span className="text-xs font-mono text-muted truncate">{active?.title}</span>
+                            <div className="flex items-center gap-1.5 min-w-0">
+                                <button onClick={() => setView('sim')}
+                                    className={`flex items-center gap-1.5 text-xs px-2.5 py-1 rounded transition-colors ${view === 'sim' ? 'bg-rose-500/15 text-rose-300 border border-rose-500/30' : 'text-muted hover:text-text border border-transparent'}`}>
+                                    <Play size={12} /> Simulation
+                                </button>
+                                <button onClick={() => setView('manual')}
+                                    className={`flex items-center gap-1.5 text-xs px-2.5 py-1 rounded transition-colors ${view === 'manual' ? 'bg-white/10 text-text border border-border' : 'text-muted hover:text-text border border-transparent'}`}>
+                                    <FileText size={12} /> Manual
+                                </button>
                                 <StatusBadge status={statusOf(active?.content)} size="md" />
                             </div>
-                            <button onClick={copy} className="flex items-center gap-1.5 text-xs text-muted hover:text-white px-2 py-1 rounded hover:bg-white/5 transition-colors shrink-0">
-                                {copied ? <Check size={13} className="text-emerald-400" /> : <Copy size={13} />}
-                                {copied ? 'Copied' : 'Copy'}
-                            </button>
+                            {view === 'manual' && (
+                                <button onClick={copy} className="flex items-center gap-1.5 text-xs text-muted hover:text-white px-2 py-1 rounded hover:bg-white/5 transition-colors shrink-0">
+                                    {copied ? <Check size={13} className="text-emerald-400" /> : <Copy size={13} />}
+                                    {copied ? 'Copied' : 'Copy'}
+                                </button>
+                            )}
                         </div>
-                        <div className="flex-1 overflow-y-auto custom-scrollbar p-6">
-                            <div className="prose prose-invert prose-sm max-w-none prose-headings:text-white prose-strong:text-white prose-a:text-blue-400">
-                                <ReactMarkdown components={mdComponents}>{(active?.content || '').replace(/<!--STATUS:[A-Z ]+-->/, '')}</ReactMarkdown>
-                            </div>
+                        <div className="flex-1 overflow-y-auto custom-scrollbar p-4 md:p-6">
+                            {view === 'sim' && active?.simulation
+                                ? <ExploitSimulation sim={active.simulation} />
+                                : <div className="prose prose-invert prose-sm max-w-none prose-headings:text-white prose-strong:text-white prose-a:text-blue-400">
+                                    <ReactMarkdown components={mdComponents}>{(active?.content || '').replace(/<!--STATUS:[A-Z ]+-->/, '')}</ReactMarkdown>
+                                </div>}
                         </div>
                     </div>
                 </div>

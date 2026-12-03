@@ -89,10 +89,22 @@ class Gatekeeper:
                     issue["line_number"] = "Global/Logic"
                     validated_issues.append(issue)
                     continue
-                else:
-                    # Static findings MUST match code or they are hallucinations.
-                    print(f"   -> ❌ Rejected Hallucination: {check_name[:30]}...")
+
+                # Static finding whose re-typed citation didn't match. If Slither
+                # itself localised it, it is NOT a hallucination — Slither really
+                # flagged that line. Trust Slither's line (the recall floor) rather
+                # than deleting a real finding over a whitespace/paraphrase mismatch.
+                sline = issue.get("slither_line")
+                if isinstance(sline, int):
+                    issue["line_number"] = sline
+                    issue["confidence"] = issue.get("confidence") or "Slither-grounded"
+                    issue["gatekeeper_note"] = "Citation unmatched; kept on Slither's own line."
+                    validated_issues.append(issue)
                     continue
+
+                # No code match and no Slither anchor → genuine hallucination.
+                print(f"   -> ❌ Rejected Hallucination: {check_name[:30]}...")
+                continue
 
             # Match found
             line_no = self._calculate_line(match)

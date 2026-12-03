@@ -122,9 +122,15 @@ def run_full_pipeline(path):
     from dotenv import load_dotenv
     load_dotenv(os.path.join(_PROJECT, ".env"))
     from RunSlither import run_detective_agent
-    from VerificationAgent import run_verification_agent, get_groq_model as verif_model
+    from VerificationAgent import run_verification_agent
     from HumanLogicAgent import run_logic_audit_agent, get_groq_model as logic_model
     from Gatekeeper import Gatekeeper
+    from llm_config import fast_model, max_retries
+    from langchain_groq import ChatGroq
+    # Verification on the fast (20b) model — separate TPM pool, so it doesn't
+    # contend with the 120b logic stage (which is what we're actually measuring).
+    verif = ChatGroq(model_name=fast_model(), temperature=0, max_retries=max_retries(),
+                     model_kwargs={"response_format": {"type": "json_object"}})
 
     base = os.path.join(_PROJECT, "SmartAudit", "outputs")
     os.makedirs(base, exist_ok=True)
@@ -136,7 +142,7 @@ def run_full_pipeline(path):
             os.remove(p)
 
     run_detective_agent(path, slither_out)
-    run_verification_agent(slither_out, verified_out, path, verif_model())
+    run_verification_agent(slither_out, verified_out, path, verif)
     run_logic_audit_agent(logic_out, path, logic_model())
     gk = Gatekeeper(path)
     gk.validate_report(verified_out, is_logic=False)
@@ -151,6 +157,25 @@ def run_full_pipeline(path):
     for v in lg.get("logic_vulnerabilities", []):
         out.append((v.get("title"), [v.get("line_number")] if isinstance(v.get("line_number"), int) else []))
     return out
+
+
+def run_exploit_pipeline(path):
+    """Run detection + the forge exploiter; return (detections, confirmed_bool).
+    Exploitability = did forge prove at least one exploit for this contract."""
+    dets = run_full_pipeline(path)   # runs detection, writes the output JSONs
+    from ExploiterAgent import run_exploiter_agent, get_groq_model
+    base = os.path.join(_PROJECT, "SmartAudit", "outputs")
+    manual_dir = os.path.join(_PROJECT, "SmartAudit", "red_team_manuals")
+    os.makedirs(manual_dir, exist_ok=True)
+    for f in os.listdir(manual_dir):
+        if f.endswith(".md"):
+            os.remove(os.path.join(manual_dir, f))
+    run_exploiter_agent(os.path.join(base, "human_audit_report.json"),
+                        os.path.join(base, "verified_slither_report.json"),
+                        path, manual_dir, get_groq_model())
+    confirmed = any("STATUS:CONFIRMED" in open(os.path.join(manual_dir, f), encoding="utf-8").read()
+                    for f in os.listdir(manual_dir) if f.endswith(".md"))
+    return dets, confirmed
 
 
 def score_contract(detections, true_cat, vuln_lines, window):
@@ -172,7 +197,7 @@ def score_contract(detections, true_cat, vuln_lines, window):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", default=DEFAULT_DATASET)
-    ap.add_argument("--mode", choices=["slither", "full"], default="slither")
+    ap.add_argument("--mode", choices=["slither", "full", "exploit"], default="slither")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--categories", default="")
     ap.add_argument("--window", type=int, default=4)
@@ -195,52 +220,77 @@ def main():
     cache_path = os.path.join(RESULTS_DIR, f"benchmark_{args.mode}.json")
     cache = json.load(open(cache_path)) if (args.resume and os.path.exists(cache_path)) else {}
 
-    runner = run_slither if args.mode == "slither" else run_full_pipeline
+    runner = {"slither": run_slither, "full": run_full_pipeline, "exploit": run_exploit_pipeline}[args.mode]
+    exploit = args.mode == "exploit"
     print(f"Benchmarking {len(files)} contracts  [mode={args.mode}, window=±{args.window}]\n")
-    per_cat = defaultdict(lambda: {"n": 0, "detected": 0, "localized": 0, "noise": 0})
+    # per-category tallies for precision/recall/F1
+    cat = defaultdict(lambda: {"n": 0, "tp": 0, "fp": 0, "fn": 0, "loc": 0, "det": 0, "conf": 0})
 
     for i, path in enumerate(files, 1):
         true_cat, vlines = ground_truth(path)
         key = os.path.relpath(path, args.dataset)
+        confirmed = None
         if args.resume and key in cache:
-            dets = [(d["name"], d["lines"]) for d in cache[key]]
+            entry = cache[key]
+            if isinstance(entry, dict):
+                dets = [(d["name"], d["lines"]) for d in entry["dets"]]; confirmed = entry.get("confirmed")
+            else:
+                dets = [(d["name"], d["lines"]) for d in entry]
         else:
             try:
-                dets = runner(path)
+                if exploit:
+                    dets, confirmed = runner(path)
+                else:
+                    dets = runner(path)
             except Exception as e:
                 print(f"  [{i}/{len(files)}] {key}: ERROR {e}")
-                dets = []
-            cache[key] = [{"name": n, "lines": l} for n, l in dets]
+                dets, confirmed = [], (False if exploit else None)
+            cache[key] = ({"dets": [{"name": n, "lines": l} for n, l in dets], "confirmed": confirmed}
+                          if exploit else [{"name": n, "lines": l} for n, l in dets])
+
         sc = score_contract(dets, true_cat, vlines, args.window)
-        pc = per_cat[true_cat]
-        pc["n"] += 1
-        pc["detected"] += sc["detected"]
-        pc["localized"] += sc["localized"]
-        pc["noise"] += sc["noise"]
-        flag = "✓" if sc["detected"] else "✗"
-        loc = "⌖" if sc["localized"] else " "
-        print(f"  [{i:3}/{len(files)}] {flag}{loc} {true_cat:24} {os.path.basename(path)}")
+        D = set(sc["detected_cats"])
+        c = cat[true_cat]; c["n"] += 1
+        if true_cat in D: c["tp"] += 1; c["det"] += 1
+        else: c["fn"] += 1
+        if sc["localized"]: c["loc"] += 1
+        for d in D:                       # off-target detections = false positives for that class
+            if d != true_cat: cat[d]["fp"] += 1
+        if confirmed: c["conf"] += 1
+        mark = ("✓" if sc["detected"] else "✗") + ("⌖" if sc["localized"] else " ")
+        cf = ("💥" if confirmed else "·") if exploit else ""
+        print(f"  [{i:3}/{len(files)}] {mark}{cf} {true_cat:24} {os.path.basename(path)}")
 
     json.dump(cache, open(cache_path, "w"), indent=2)
 
     # ---- report ----
-    print("\n" + "=" * 68)
-    print(f"{'CATEGORY':24} {'N':>4} {'RECALL':>8} {'LOCALIZE':>9} {'NOISE':>7}")
-    print("-" * 68)
-    tot = {"n": 0, "detected": 0, "localized": 0, "noise": 0}
-    for cat in sorted(per_cat):
-        pc = per_cat[cat]
-        n = pc["n"] or 1
-        for k in tot:
-            tot[k] += pc[k] if k != "n" else pc["n"]
-        print(f"{cat:24} {pc['n']:>4} {pc['detected']/n*100:>7.0f}% {pc['localized']/n*100:>8.0f}% {pc['noise']/n:>7.2f}")
-    n = tot["n"] or 1
-    print("-" * 68)
-    print(f"{'OVERALL':24} {tot['n']:>4} {tot['detected']/n*100:>7.0f}% {tot['localized']/n*100:>8.0f}% {tot['noise']/n:>7.2f}")
-    print("=" * 68)
-    print(f"\nRECALL   = of the known bugs, how many did detection flag (by category)")
-    print(f"LOCALIZE = flagged a line within ±{args.window} of the annotated line")
-    print(f"NOISE    = avg off-target categories flagged per contract (lower = cleaner)")
+    def f1(p, r):
+        return 2 * p * r / (p + r) if (p + r) else 0
+    head = f"{'CATEGORY':22} {'N':>3} {'RECALL':>7} {'PREC':>6} {'F1':>6} {'LOCAL':>6}" + (f" {'CONFIRM':>8}" if exploit else "")
+    bar = "=" * len(head)
+    print("\n" + bar + "\n" + head + "\n" + "-" * len(head))
+    T = {"n": 0, "tp": 0, "fp": 0, "fn": 0, "loc": 0, "det": 0, "conf": 0}
+    for name in sorted(cat):
+        c = cat[name]
+        for k in T: T[k] += c[k]
+        r = c["tp"] / (c["tp"] + c["fn"]) if (c["tp"] + c["fn"]) else 0
+        p = c["tp"] / (c["tp"] + c["fp"]) if (c["tp"] + c["fp"]) else 0
+        loc = c["loc"] / c["n"] if c["n"] else 0
+        row = f"{name:22} {c['n']:>3} {r*100:>6.0f}% {p*100:>5.0f}% {f1(p,r)*100:>5.0f}% {loc*100:>5.0f}%"
+        if exploit:
+            row += (f" {c['conf']/c['det']*100:>6.0f}% " if c["det"] else f" {'—':>7} ")
+        print(row)
+    R = T["tp"] / (T["tp"] + T["fn"]) if (T["tp"] + T["fn"]) else 0
+    P = T["tp"] / (T["tp"] + T["fp"]) if (T["tp"] + T["fp"]) else 0
+    LOC = T["loc"] / T["n"] if T["n"] else 0
+    print("-" * len(head))
+    row = f"{'OVERALL':22} {T['n']:>3} {R*100:>6.0f}% {P*100:>5.0f}% {f1(P,R)*100:>5.0f}% {LOC*100:>5.0f}%"
+    if exploit:
+        row += f" {T['conf']/T['det']*100:>6.0f}% " if T["det"] else f" {'—':>7} "
+    print(row + "\n" + bar)
+    print("\nRECALL = found the labelled class   PREC = flagged class was correct   F1 = harmonic mean")
+    print(f"LOCAL  = flagged a line within ±{args.window} of the annotation" +
+          ("\nCONFIRM= of contracts with a detected bug, forge PROVED the exploit" if exploit else ""))
     print(f"\ncached -> {cache_path}")
 
 

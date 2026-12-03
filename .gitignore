@@ -17,6 +17,8 @@ forge_lab/
 # Generated audit artifacts (produced per run, not source)
 SmartAudit/uploads/
 SmartAudit/outputs/
+SmartAudit/multifile_src/
+SmartAudit/multifile_work/
 SmartAudit/red_team_manuals/
 SmartAudit/fixed_contracts/
 SmartAudit/*.pdf

@@ -93,16 +93,29 @@ def run_verification_agent(input_json_path: str, output_json_path: str, source_c
                 "issues_json": json.dumps(min_batch)
             })
             print(f"     ✅ Batch {idx + 1}/{len(batches)} complete.")
-            return result.get("verified_issues", [])
+            verified = result.get("verified_issues", [])
+            # Carry Slither's authoritative line through, by input order, so the
+            # Gatekeeper can fall back to it when the LLM's re-typed citation differs.
+            for i, v in enumerate(verified):
+                if i < len(batch) and isinstance(v, dict):
+                    v.setdefault("slither_line", batch[i].get("slither_line"))
+            return verified
         except Exception as e:
-            print(f"     ❌ Batch {idx + 1}/{len(batches)} Failed: {e}")
+            # FAIL-OPEN, not fail-closed. A transient error (rate limit, bad JSON)
+            # means the model was UNAVAILABLE — it did NOT judge these false. Marking
+            # them is_vulnerability=False would silently delete real Slither findings
+            # and crater recall. Instead keep each finding (Slither already flagged
+            # it) as Unverified, grounded on Slither's own line number.
+            print(f"     ⚠️ Batch {idx + 1}/{len(batches)} unavailable ({e}); keeping as Unverified.")
             return [{
                 "original_check": issue.get("check"),
-                "is_vulnerability": False,
-                "true_impact": "Error",
-                "explanation": "Batch verification failed.",
+                "is_vulnerability": True,
+                "true_impact": (issue.get("impact") or "Medium").capitalize(),
+                "explanation": "Verifier unavailable (rate-limit/error); kept from Slither pending manual review.",
                 "code_citation": "N/A",
                 "remediation": "Manual review.",
+                "confidence": "Unverified",
+                "slither_line": issue.get("slither_line"),
             } for issue in batch]
 
     # Run batches concurrently; ThreadPoolExecutor.map preserves input order.

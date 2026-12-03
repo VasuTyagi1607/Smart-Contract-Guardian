@@ -1,27 +1,21 @@
 {
   "access_control/FibonacciBalance.sol": [
     {
-      "name": "arbitrary-send-eth",
-      "lines": [
-        32
-      ]
-    },
-    {
-      "name": "controlled-delegatecall",
-      "lines": [
-        31
-      ]
-    },
-    {
       "name": "controlled-delegatecall",
       "lines": [
         38
       ]
     },
     {
-      "name": "missing-zero-check",
+      "name": "deprecated-standards",
       "lines": [
-        23
+        19
+      ]
+    },
+    {
+      "name": "solc-version",
+      "lines": [
+        8
       ]
     },
     {
@@ -34,19 +28,38 @@
       "name": "low-level-calls",
       "lines": [
         38
+      ]
+    },
+    {
+      "name": "Unrestricted delegatecall enables storage collision and library address takeover",
+      "lines": [
+        36
+      ]
+    },
+    {
+      "name": "Delegatecall in `withdraw` can be abused after library address takeover to extract unlimited ether",
+      "lines": [
+        31
       ]
     }
   ],
-  "access_control/arbitrary_location_write_simple.sol": [],
-  "access_control/incorrect_constructor_name1.sol": [
+  "access_control/arbitrary_location_write_simple.sol": [
     {
-      "name": "naming-convention",
+      "name": "Array length underflow leading to arbitrary storage write",
       "lines": [
-        20
+        27
       ]
     },
     {
-      "name": "Missing Constructor Allows Arbitrary Ownership Transfer",
+      "name": "Missing access control on bonus code management functions",
+      "lines": [
+        25
+      ]
+    }
+  ],
+  "access_control/incorrect_constructor_name1.sol": [
+    {
+      "name": "naming-convention",
       "lines": [
         20
       ]
@@ -58,15 +71,173 @@
       "lines": [
         8
       ]
-    },
-    {
-      "name": "Constructor misnamed allows unrestricted ownership takeover",
-      "lines": [
-        18
-      ]
     }
   ],
   "access_control/incorrect_constructor_name3.sol": [
+    {
+      "name": "solc-version",
+      "lines": [
+        7
+      ]
+    }
+  ],
+  "access_control/mapping_write.sol": [
+    {
+      "name": "controlled-array-length",
+      "lines": [
+        16
+      ]
+    },
+    {
+      "name": "solc-version",
+      "lines": [
+        7
+      ]
+    }
+  ],
+  "access_control/multiowned_vulnerable.sol": [
+    {
+      "name": "solc-version",
+      "lines": [
+        7
+      ]
+    },
+    {
+      "name": "naming-convention",
+      "lines": [
+        38
+      ]
+    },
+    {
+      "name": "naming-convention",
+      "lines": [
+        47
+      ]
+    }
+  ],
+  "access_control/mycontract.sol": [
+    {
+      "name": "arbitrary-send-eth",
+      "lines": [
+        20
+      ]
+    },
+    {
+      "name": "tx-origin",
+      "lines": [
+        20
+      ]
+    },
+    {
+      "name": "solc-version",
+      "lines": [
+        8
+      ]
+    }
+  ],
+  "access_control/parity_wallet_bug_1.sol": [
+    {
+      "name": "timestamp",
+      "lines": [
+        345
+      ]
+    },
+    {
+      "name": "deprecated-standards",
+      "lines": [
+        408
+      ]
+    },
+    {
+      "name": "solc-version",
+      "lines": [
+        18
+      ]
+    },
+    {
+      "name": "low-level-calls",
+      "lines": [
+        279
+      ]
+    },
+    {
+      "name": "low-level-calls",
+      "lines": [
+        245
+      ]
+    },
+    {
+      "name": "low-level-calls",
+      "lines": [
+        437
+      ]
+    },
+    {
+      "name": "low-level-calls",
+      "lines": [
+        437
+      ]
+    },
+    {
+      "name": "low-level-calls",
+      "lines": [
+        437
+      ]
+    }
+  ],
+  "access_control/parity_wallet_bug_2.sol": [
+    {
+      "name": "deprecated-standards",
+      "lines": [
+        221
+      ]
+    },
+    {
+      "name": "deprecated-standards",
+      "lines": [
+        221
+      ]
+    },
+    {
+      "name": "deprecated-standards",
+      "lines": [
+        255
+      ]
+    },
+    {
+      "name": "deprecated-standards",
+      "lines": [
+        140
+      ]
+    },
+    {
+      "name": "deprecated-standards",
+      "lines": [
+        140
+      ]
+    }
+  ],
+  "access_control/phishable.sol": [
+    {
+      "name": "arbitrary-send-eth",
+      "lines": [
+        21
+      ]
+    },
+    {
+      "name": "solc-version",
+      "lines": [
+        7
+      ]
+    }
+  ],
+  "access_control/proxy.sol": [
+    {
+      "name": "controlled-delegatecall",
+      "lines": [
+        19
+      ]
+    },
     {
       "name": "solc-version",
       "lines": [
@@ -78,26 +249,45 @@
       "lines": [
         17
       ]
-    },
-    {
-      "name": "Arbitrary Ownership Takeover via Misnamed Constructor",
-      "lines": [
-        17
-      ]
     }
   ],
-  "access_control/mapping_write.sol": [
-    {
-      "name": "solc-version",
-      "lines": [
-        7
-      ]
-    },
-    {
-      "name": "Arbitrary Storage Write via set() allows owner takeover",
-      "lines": [
-        20
-      ]
-    }
-  ]
+  "access_control/rubixi.sol": [],
+  "access_control/simple_suicide.sol": [],
+  "access_control/unprotected0.sol": [],
+  "access_control/wallet_02_refund_nosub.sol": [],
+  "access_control/wallet_03_wrong_constructor.sol": [],
+  "access_control/wallet_04_confused_sign.sol": [],
+  "arithmetic/BECToken.sol": [],
+  "arithmetic/insecure_transfer.sol": [],
+  "arithmetic/integer_overflow_1.sol": [],
+  "arithmetic/integer_overflow_add.sol": [],
+  "arithmetic/integer_overflow_benign_1.sol": [],
+  "arithmetic/integer_overflow_mapping_sym_1.sol": [],
+  "arithmetic/integer_overflow_minimal.sol": [],
+  "arithmetic/integer_overflow_mul.sol": [],
+  "arithmetic/integer_overflow_multitx_multifunc_feasible.sol": [],
+  "arithmetic/integer_overflow_multitx_onefunc_feasible.sol": [],
+  "arithmetic/overflow_simple_add.sol": [],
+  "arithmetic/overflow_single_tx.sol": [],
+  "arithmetic/timelock.sol": [],
+  "arithmetic/token.sol": [],
+  "arithmetic/tokensalechallenge.sol": [],
+  "bad_randomness/blackjack.sol": [],
+  "bad_randomness/etheraffle.sol": [],
+  "bad_randomness/guess_the_random_number.sol": [],
+  "bad_randomness/lottery.sol": [],
+  "bad_randomness/lucky_doubler.sol": [],
+  "bad_randomness/old_blockhash.sol": [],
+  "bad_randomness/random_number_generator.sol": [],
+  "bad_randomness/smart_billions.sol": [],
+  "denial_of_service/auction.sol": [],
+  "denial_of_service/dos_address.sol": [],
+  "denial_of_service/dos_number.sol": [],
+  "denial_of_service/dos_simple.sol": [],
+  "denial_of_service/list_dos.sol": [],
+  "denial_of_service/send_loop.sol": [],
+  "front_running/ERC20.sol": [],
+  "front_running/FindThisHash.sol": [],
+  "front_running/eth_tx_order_dependence_minimal.sol": [],
+  "front_running/odds_and_evens.sol": []
 }

@@ -1,9 +1,11 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import axios from 'axios';
+import { useDropzone } from 'react-dropzone';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     Shield, ShieldCheck, Search, BrainCircuit, Swords, Code2, FileText,
     Download, RotateCcw, Play, Loader2, Check, Crosshair, Bug, Ban, Radar, Filter,
+    ChevronDown, Zap, Flame,
 } from 'lucide-react';
 import { parseProgress } from './lib/parseProgress';
 import { narrate } from './lib/narrate';
@@ -12,8 +14,10 @@ import FindingsList from './components/FindingsList';
 import LogicAudit from './components/LogicAudit';
 import RedTeamTerminal from './components/RedTeamTerminal';
 import DiffViewer from './components/DiffViewer';
+import ExploitSimulation from './components/ExploitSimulation';
 
 const API_BASE = 'http://localhost:8010';
+const MAX_MULTI_FILES = 5;   // keep in sync with backend MAX_FILES
 
 const AGENTS = [
     { key: 'detective', label: 'Detective', icon: Search },
@@ -44,6 +48,19 @@ export default function Dashboard() {
     const [originalCode, setOriginalCode] = useState('');
     const [contract, setContract] = useState('');
     const [activeSec, setActiveSec] = useState('overview');
+    // Multi-file state — rendered on THIS same page, not a separate view.
+    const [multiFiles, setMultiFiles] = useState(null);   // >1 .sol picked
+    const [multiStatus, setMultiStatus] = useState('idle'); // idle|scanning|completed|error
+    const [multiResult, setMultiResult] = useState(null);
+    const [multiNote, setMultiNote] = useState(null);
+    const [errorMsg, setErrorMsg] = useState(null);
+    const multiPoll = useRef(null);
+
+    // When the single-file pipeline fails, fetch the human reason to show it.
+    useEffect(() => {
+        if (status !== 'error') { setErrorMsg(null); return; }
+        axios.get(`${API_BASE}/status`).then(({ data }) => setErrorMsg(data?.error || null)).catch(() => {});
+    }, [status]);
     const lineIx = useRef(0);
     const fileRef = useRef(null);
 
@@ -91,20 +108,54 @@ export default function Dashboard() {
     }, [status]);
 
     const startPick = () => fileRef.current?.click();
-    const onFile = (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
+    // Shared entry for BOTH the file dialog and drag-and-drop.
+    const handleFiles = (list) => {
+        const picked = Array.from(list || []).filter((f) => f.name.endsWith('.sol'));
+        if (!picked.length) return;
+        // AUTO-DETECT: more than one .sol -> multi-file pipeline, on THIS page.
+        if (picked.length > 1) {
+            let files = picked, note = null;
+            if (files.length > MAX_MULTI_FILES) {
+                note = `You added ${files.length} files — only the first ${MAX_MULTI_FILES} are audited (cap).`;
+                files = files.slice(0, MAX_MULTI_FILES);
+            }
+            startMultiAudit(files, note);
+            return;
+        }
+        const file = picked[0];
         const rd = new FileReader(); rd.onload = (ev) => setOriginalCode(ev.target.result); rd.readAsText(file);
         setContract(file.name); setLines([]); lineIx.current = 0; setElapsed(0);
         setReport(null); setManuals([]); setFixedCode(''); setActiveSec('overview');
         setStatus('scanning');
         const fd = new FormData(); fd.append('file', file);
         axios.post(`${API_BASE}/upload`, fd).catch(() => setStatus('error'));
-        e.target.value = '';
     };
+    const startMultiAudit = (picked, note = null) => {
+        setMultiFiles(picked); setMultiResult(null); setMultiStatus('scanning'); setMultiNote(note);
+        setContract(`${picked.length} contracts`); setActiveSec('overview');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        const fd = new FormData();
+        picked.forEach((f) => { fd.append('files', f); fd.append('rel_paths', f.webkitRelativePath || f.name); });
+        fd.append('mode', 'auto');
+        axios.post(`${API_BASE}/audit-multi`, fd).catch(() => setMultiStatus('error'));
+        clearInterval(multiPoll.current);
+        multiPoll.current = setInterval(async () => {
+            try {
+                const { data } = await axios.get(`${API_BASE}/multi-result`);
+                if (data.status === 'completed') { clearInterval(multiPoll.current); setMultiResult(data.result); setMultiStatus('completed'); }
+                else if (data.status === 'error') { clearInterval(multiPoll.current); setMultiStatus('error'); }
+            } catch (_) { /* keep polling */ }
+        }, 1500);
+    };
+    const onFile = (e) => { handleFiles(e.target.files); e.target.value = ''; };
+    const onDropFiles = useCallback((accepted) => handleFiles(accepted), []);
+    const { getRootProps: getDropProps, getInputProps: getDropInput, isDragActive } = useDropzone({
+        onDrop: onDropFiles, accept: { 'text/plain': ['.sol'] }, multiple: true, noClick: true, noKeyboard: true,
+    });
     const reset = () => {
         setStatus('idle'); setLines([]); lineIx.current = 0; setElapsed(0);
         setReport(null); setManuals([]); setFixedCode(''); setContract(''); setActiveSec('overview');
+        setMultiFiles(null); setMultiResult(null); setMultiStatus('idle'); clearInterval(multiPoll.current);
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
@@ -127,30 +178,62 @@ export default function Dashboard() {
     };
     const navCount = { findings: staticFindings.length || '', verification: dismissed || '', logic: logicFindings.length || '', gatekeeper: rejected || '', redteam: confirmed || '' };
 
+    // ---- multi-file aggregates (same sections, grouped by file) ----
+    const isMulti = !!multiFiles;
+    const mDone = multiStatus === 'completed';
+    const mEntries = multiResult ? Object.values(multiResult.files).sort((a, b) => (b.risk - a.risk) || (b.slither.length - a.slither.length)) : [];
+    const mAgg = {
+        findings: mEntries.reduce((n, e) => n + (e.verified?.length || 0), 0),
+        verification: mEntries.reduce((n, e) => n + (e.stats?.dismissed || 0), 0),
+        logic: mEntries.reduce((n, e) => n + (e.logic?.length || 0), 0),
+        gatekeeper: mEntries.reduce((n, e) => n + (e.stats?.dismissed || 0), 0),
+        redteam: multiResult?.exploits_confirmed || 0,
+    };
+    const uReady = isMulti
+        ? { findings: mDone, verification: mDone, logic: mDone, gatekeeper: mDone, redteam: mDone, code: mDone }
+        : ready;
+    const uCount = isMulti
+        ? { findings: mAgg.findings || '', verification: mAgg.verification || '', logic: mAgg.logic || '', gatekeeper: mAgg.gatekeeper || '', redteam: mAgg.redteam || '' }
+        : navCount;
+
     return (
-        <div className="relative min-h-screen bg-background text-text font-sans">
+        <div {...getDropProps()} className="relative min-h-screen bg-background text-text font-sans">
             <div className="app-ambient" />
-            <input ref={fileRef} type="file" accept=".sol" className="hidden" onChange={onFile} />
+            <input ref={fileRef} type="file" accept=".sol" multiple className="hidden" onChange={onFile} />
+            <input {...getDropInput()} />
+
+            {/* Drag-anywhere overlay — drop 1 file (single audit) or many / a folder (multi) */}
+            {isDragActive && (
+                <div className="fixed inset-0 z-50 grid place-items-center bg-background/80 backdrop-blur-sm pointer-events-none">
+                    <div className="border-2 border-dashed border-primary rounded-2xl px-12 py-10 text-center">
+                        <div className="text-primary text-lg font-bold">Drop to analyse</div>
+                        <div className="text-muted text-sm mt-1">1 file → full audit · many / a folder → multi-file</div>
+                    </div>
+                </div>
+            )}
 
             {/* Top bar */}
             <div className="relative z-20 sticky top-0 flex items-center gap-3 px-4 md:px-11 py-3 bg-background/85 backdrop-blur border-b border-border">
                 <div className="w-8 h-8 rounded-lg grid place-items-center bg-gradient-to-br from-secondary/20 to-primary/10 border border-secondary/30 text-secondary"><Shield size={18} /></div>
                 <div><div className="text-sm font-bold text-white">Audit Report</div><div className="font-mono text-[11px] text-muted">{contract || 'no contract loaded'}</div></div>
                 <div className="ml-auto flex items-center gap-5">
-                    {[['findings', staticFindings.length, 'text-sky-400'], ['logic', logicFindings.length, 'text-violet-400'], ['exploits', confirmed, 'text-emerald-400']].map(([l, v, c]) => (
+                    {!multiFiles && [['findings', staticFindings.length, 'text-sky-400'], ['logic', logicFindings.length, 'text-violet-400'], ['exploits', confirmed, 'text-emerald-400']].map(([l, v, c]) => (
                         <div key={l} className="text-right hidden sm:block"><div className={`text-base font-bold tabular-nums ${c}`}>{v}</div><div className="font-mono text-[8.5px] uppercase tracking-wider text-muted">{l}</div></div>
                     ))}
-                    {finished && <button onClick={reset} className="flex items-center gap-1.5 border border-border hover:border-muted text-muted hover:text-text rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors"><RotateCcw size={14} /> Reset</button>}
-                    {finished && <button onClick={() => window.open(`${API_BASE}/download-pdf`, '_blank')} className="flex items-center gap-1.5 bg-secondary text-[#021018] rounded-lg px-3.5 py-2 text-[13px] font-semibold"><Download size={14} /> Download PDF</button>}
+                    {multiFiles && multiResult && (
+                        <div className="text-right hidden sm:block"><div className="text-base font-bold tabular-nums text-emerald-400">{multiResult.files_deep}</div><div className="font-mono text-[8.5px] uppercase tracking-wider text-muted">deep</div></div>
+                    )}
+                    {(finished || multiFiles) && <button onClick={reset} className="flex items-center gap-1.5 border border-border hover:border-muted text-muted hover:text-text rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors"><RotateCcw size={14} /> Reset</button>}
+                    {finished && !multiFiles && <button onClick={() => window.open(`${API_BASE}/download-pdf`, '_blank')} className="flex items-center gap-1.5 bg-secondary text-[#021018] rounded-lg px-3.5 py-2 text-[13px] font-semibold"><Download size={14} /> Download PDF</button>}
                 </div>
             </div>
 
-            {/* Section nav */}
+            {/* Section nav — same sections for single AND multi */}
             <div className="relative z-10 sticky top-[57px] bg-background/90 backdrop-blur border-b border-border">
                 <div className="max-w-[1160px] mx-auto flex gap-0.5 px-4 md:px-11 overflow-x-auto custom-scrollbar">
                     <NavLink id="overview" label="Overview" icon={Radar} active={activeSec} />
                     {SECTIONS.map((s) => (
-                        <NavLink key={s.key} id={s.key} label={s.label} icon={s.icon} active={activeSec} count={navCount[s.key]} locked={!ready[s.key]} />
+                        <NavLink key={s.key} id={s.key} label={s.label} icon={s.icon} active={activeSec} count={uCount[s.key]} locked={!uReady[s.key]} />
                     ))}
                 </div>
             </div>
@@ -159,33 +242,195 @@ export default function Dashboard() {
                 {/* OVERVIEW */}
                 <section id="overview" data-sec className="scroll-mt-32">
                     <SecHead icon={Radar} tone="text-secondary" title="Overview" />
-                    <p className="text-[15px] text-gray-400 leading-relaxed max-w-[70ch] mb-5">
-                        Six specialised agents inspect the contract in sequence — static analysis, verification, deep logic reasoning, a deterministic gatekeeper, live exploitation, and reporting. The report fills in below as each stage completes.
-                    </p>
-                    <Overview {...{ prog, status, scanning, finished, contract, elapsed, startPick }} />
-                    <MissionLog lines={lines} />
+                    {isMulti ? (
+                        <MultiOverview status={multiStatus} result={multiResult} count={multiFiles.length} note={multiNote} />
+                    ) : (
+                        <>
+                            <p className="text-[15px] text-gray-400 leading-relaxed max-w-[70ch] mb-5">
+                                Six specialised agents inspect the contract in sequence — static analysis, verification, deep logic reasoning, a deterministic gatekeeper, live exploitation, and reporting. The report fills in below as each stage completes.
+                            </p>
+                            <Overview {...{ prog, status, scanning, finished, contract, elapsed, startPick, errorMsg }} />
+                            <MissionLog lines={lines} />
+                        </>
+                    )}
                 </section>
 
-                {/* content sections */}
+                {/* content sections — single contract, or every file grouped under each section */}
                 {SECTIONS.map((s) => (
                     <section key={s.key} id={s.key} data-sec className="scroll-mt-32">
                         <SecHead icon={s.icon} tone={s.key === 'logic' ? 'text-violet-400' : s.key === 'redteam' ? 'text-rose-400' : s.key === 'code' ? 'text-emerald-400' : 'text-secondary'} title={s.label} />
                         <p className="text-[15px] text-gray-400 leading-relaxed max-w-[70ch] mb-[18px]">{s.desc}</p>
                         <SectionDiagram kind={s.diagram} cap={s.cap} />
-                        {!ready[s.key]
-                            ? <Pending active={scanning} label={PENDING[s.key]} />
-                            : <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-                                {s.key === 'findings' && <FindingsList issues={report?.code_vulnerabilities} />}
-                                {s.key === 'verification' && <VerificationPanel raw={rawFlags} dismissed={dismissed} kept={staticFindings.length + logicFindings.length} />}
-                                {s.key === 'logic' && (logicFindings.length ? <LogicAudit issues={logicFindings} /> : <Empty label="No logic-level bugs surfaced." />)}
-                                {s.key === 'gatekeeper' && <GatekeeperPanel rejected={prog.rejectedList} confirmedCount={staticFindings.length + logicFindings.length} />}
-                                {s.key === 'redteam' && <RedTeamTerminal manuals={manuals} />}
-                                {s.key === 'code' && <DiffViewer originalCode={originalCode} fixedCode={fixedCode} fileName={contract} />}
-                            </motion.div>}
+                        {!uReady[s.key]
+                            ? <Pending active={isMulti ? multiStatus === 'scanning' : scanning} label={PENDING[s.key]} />
+                            : isMulti
+                                ? <div className="flex flex-col gap-4">
+                                    {mEntries.map((e) => <FileGroup key={e.file} e={e} sectionKey={s.key} />)}
+                                </div>
+                                : <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+                                    {s.key === 'findings' && <FindingsList issues={report?.code_vulnerabilities} />}
+                                    {s.key === 'verification' && <VerificationPanel raw={rawFlags} dismissed={dismissed} kept={staticFindings.length + logicFindings.length} />}
+                                    {s.key === 'logic' && (logicFindings.length ? <LogicAudit issues={logicFindings} /> : <Empty label="No logic-level bugs surfaced." />)}
+                                    {s.key === 'gatekeeper' && <GatekeeperPanel rejected={prog.rejectedList} confirmedCount={staticFindings.length + logicFindings.length} />}
+                                    {s.key === 'redteam' && <RedTeamTerminal manuals={manuals} />}
+                                    {s.key === 'code' && <DiffViewer originalCode={originalCode} fixedCode={fixedCode} fileName={contract} />}
+                                </motion.div>}
                     </section>
                 ))}
             </div>
         </div>
+    );
+}
+
+// ---- Multi-file overview helpers (ring, flow strip, stat tiles) ----
+function MultiRing({ scanning, done, big }) {
+    const sz = big ? 108 : 84, R = big ? 44 : 34, cxy = sz / 2, C = 2 * Math.PI * R;
+    const pct = done ? 100 : scanning ? 72 : 0;
+    return (
+        <div className="relative shrink-0" style={{ width: sz, height: sz }}>
+            <svg viewBox={`0 0 ${sz} ${sz}`} className={`w-full h-full -rotate-90 ${scanning ? 'gx-spin-slow' : ''}`}>
+                <circle cx={cxy} cy={cxy} r={R} fill="none" stroke="#1a2636" strokeWidth="5" />
+                <circle cx={cxy} cy={cxy} r={R} fill="none" stroke={done ? '#34d399' : 'url(#mgg)'} strokeWidth="5" strokeLinecap="round"
+                    strokeDasharray={C} strokeDashoffset={C - (C * pct) / 100} style={{ transition: 'stroke-dashoffset .6s ease' }} />
+                <defs><linearGradient id="mgg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#38bdf8" /><stop offset="1" stopColor="#818cf8" /></linearGradient></defs>
+            </svg>
+            <div className="absolute inset-0 grid place-items-center text-secondary">
+                {done ? <ShieldCheck size={big ? 34 : 26} className="text-primary" /> : <Loader2 size={big ? 30 : 24} className="animate-spin" />}
+            </div>
+        </div>
+    );
+}
+
+const STEPS = [
+    { icon: Search, label: 'Detect', tone: 'text-sky-400' },
+    { icon: Filter, label: 'Triage', tone: 'text-amber-400' },
+    { icon: ShieldCheck, label: 'Verify', tone: 'text-sky-400' },
+    { icon: BrainCircuit, label: 'Logic', tone: 'text-violet-400' },
+    { icon: Swords, label: 'Forge', tone: 'text-rose-400' },
+];
+function FlowStrip({ scanning }) {
+    return (
+        <div className="flex items-center gap-1.5 flex-wrap">
+            {STEPS.map((s, i) => (
+                <React.Fragment key={s.label}>
+                    <div className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border bg-surface text-xs ${s.tone}`}>
+                        <s.icon size={13} />{s.label}
+                        {scanning && <motion.span className="w-1 h-1 rounded-full bg-current" animate={{ opacity: [0.2, 1, 0.2] }} transition={{ duration: 1.2, repeat: Infinity, delay: i * 0.15 }} />}
+                    </div>
+                    {i < STEPS.length - 1 && <span className="text-muted/40">›</span>}
+                </React.Fragment>
+            ))}
+        </div>
+    );
+}
+
+function StatTile({ value, label, tone }) {
+    return (
+        <div className="flex-1 min-w-[120px] rounded-xl border border-border bg-surface px-4 py-3">
+            <div className={`text-2xl font-bold tabular-nums ${tone}`}>{value}</div>
+            <div className="font-mono text-[9px] uppercase tracking-wider text-muted mt-0.5">{label}</div>
+        </div>
+    );
+}
+
+// A file's slice of ONE section. Raw Slither findings are mapped into the shape
+// FindingsList expects so detection-only files still render in the Findings section.
+function asFindings(e) {
+    if (e.verified && e.verified.length) return e.verified;
+    return (e.slither || []).map((f) => ({
+        original_check: f.check, true_impact: f.impact, line_number: f.line ?? f.slither_line,
+        explanation: f.description, is_vulnerability: true,
+    }));
+}
+
+function FileGroup({ e, sectionKey }) {
+    const deep = e.depth === 'deep';
+    const count = sectionKey === 'findings' ? asFindings(e).length
+        : sectionKey === 'logic' ? (e.logic?.length || 0)
+            : sectionKey === 'redteam' ? (e.manuals?.length || 0)
+                : sectionKey === 'code' ? (e.fixedCode ? 1 : 0)
+                    : (e.stats?.dismissed || 0);
+    return (
+        <motion.div layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+            className="rounded-xl border border-border bg-surface/40 overflow-hidden">
+            <div className="flex items-center gap-2 px-4 py-2.5 border-b border-border bg-white/[0.02]">
+                <Code2 size={14} className="text-primary shrink-0" />
+                <span className="font-mono text-sm text-white truncate">{e.file}</span>
+                {!deep && <span className="text-[10px] text-amber-400/90" title={e.reason || ''}>detection-only{e.reason ? ` · ${e.reason}` : ''}</span>}
+                <span className="ml-auto text-xs text-muted">{count || '—'}</span>
+            </div>
+            <div className="p-4">
+                {sectionKey === 'findings' && <FindingsList issues={asFindings(e)} />}
+                {sectionKey === 'verification' && <VerificationPanel raw={e.stats?.raw ?? e.slither?.length ?? 0} dismissed={e.stats?.dismissed ?? 0} kept={e.stats?.kept ?? 0} />}
+                {sectionKey === 'logic' && (e.logic?.length ? <LogicAudit issues={e.logic} /> : <Empty label="No logic-level bugs surfaced." />)}
+                {sectionKey === 'gatekeeper' && <GatekeeperPanel rejected={[]} confirmedCount={e.stats?.kept ?? 0} />}
+                {sectionKey === 'redteam' && (e.manuals?.length ? <RedTeamTerminal manuals={e.manuals} /> : <Empty label={deep ? 'No High/Critical bug to weaponise.' : 'Deep stages skipped — no exploit run.'} />)}
+                {sectionKey === 'code' && (e.fixedCode ? <DiffViewer originalCode={e.original} fixedCode={e.fixedCode} fileName={e.file} /> : <Empty label="No fix generated (no confirmed bug, or budget)." />)}
+            </div>
+        </motion.div>
+    );
+}
+
+function MultiOverview({ status, result, count, note }) {
+    const scanning = status === 'scanning';
+    const done = status === 'completed';
+    const err = status === 'error';
+    const entries = result ? Object.values(result.files) : [];
+    const totalFindings = entries.reduce((n, e) => n + (e.slither?.length || 0), 0);
+    const sev = { High: 0, Medium: 0, Low: 0, Informational: 0 };
+    entries.forEach((e) => (e.slither || []).forEach((f) => { const k = f.impact === 'Critical' ? 'High' : f.impact; if (sev[k] != null) sev[k]++; }));
+    const sevTotal = Object.values(sev).reduce((a, b) => a + b, 0) || 1;
+    const bars = [['High', sev.High, '#fb7185'], ['Medium', sev.Medium, '#fbbf24'], ['Low', sev.Low, '#38bdf8'], ['Informational', sev.Informational, '#6b7f98']];
+    return (
+        <>
+            <p className="text-[15px] text-gray-400 leading-relaxed max-w-[72ch] mb-5">
+                Every contract gets the identical pipeline — static analysis, verification, deep logic,
+                a gatekeeper, live Foundry exploits, and a fix. Each section below lists the findings for
+                <span className="text-text"> all {count} files</span>, grouped by file.
+            </p>
+            {note && <div className="mb-4 text-xs text-amber-400 bg-amber-500/10 border border-amber-500/25 rounded-lg px-3 py-2">{note}</div>}
+            <div className="rounded-2xl border border-border bg-surface p-6">
+                <div className="flex items-center gap-6 flex-wrap">
+                    <MultiRing scanning={scanning} done={done} big />
+                    <div className="flex-1 min-w-[240px]">
+                        <motion.h3 key={status} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="text-[22px] font-bold tracking-tight text-white">
+                            {err ? 'Audit failed' : scanning ? `Analysing ${count} contracts…` : done ? 'Analysis complete' : 'Preparing…'}
+                        </motion.h3>
+                        {done && result && (
+                            <div className="flex flex-wrap items-center gap-3 mt-2 text-sm">
+                                <span className="px-3 py-1 rounded-full bg-primary/10 text-primary border border-primary/30">
+                                    {result.mode === 'project' ? '🔗 linked project — imports resolved' : '📄 independent files'}
+                                </span>
+                                {result.llm_available === false && <span className="text-amber-400 text-xs">LLM skipped — {result.llm_reason || 'budget'} (detection-only)</span>}
+                            </div>
+                        )}
+                        {scanning && <p className="text-sm text-muted mt-2">Same six-agent pipeline, run on every file. This can take a little while.</p>}
+                        {err && <p className="text-sm text-rose-400 mt-2">Something went wrong. Check the server, then Reset and retry.</p>}
+                        <div className="mt-4"><FlowStrip scanning={scanning} /></div>
+                    </div>
+                </div>
+                {done && result && (
+                    <>
+                        <div className="flex gap-3 flex-wrap mt-6">
+                            <StatTile value={result.file_count} label="contracts" tone="text-white" />
+                            <StatTile value={totalFindings} label="findings" tone="text-sky-400" />
+                            <StatTile value={result.files_deep} label="deep-audited" tone="text-emerald-400" />
+                            <StatTile value={result.exploits_confirmed ?? 0} label="exploits proven" tone="text-rose-400" />
+                        </div>
+                        {sevTotal > 1 && (
+                            <div className="mt-5">
+                                <div className="h-2.5 rounded-full overflow-hidden flex bg-white/5">
+                                    {bars.map(([k, v, c]) => v > 0 && <div key={k} style={{ width: `${(v / sevTotal) * 100}%`, background: c }} title={`${k}: ${v}`} />)}
+                                </div>
+                                <div className="flex gap-4 mt-2 flex-wrap">
+                                    {bars.map(([k, v, c]) => <span key={k} className="flex items-center gap-1.5 text-xs text-muted"><span className="w-2 h-2 rounded-full" style={{ background: c }} />{k} {v}</span>)}
+                                </div>
+                            </div>
+                        )}
+                    </>
+                )}
+            </div>
+        </>
     );
 }
 
@@ -218,7 +463,7 @@ function NavLink({ id, label, icon: Icon, active, count, locked }) {
     );
 }
 
-function Overview({ prog, status, scanning, finished, contract, elapsed, startPick }) {
+function Overview({ prog, status, scanning, finished, contract, elapsed, startPick, errorMsg }) {
     const { pct, stages, stats, currentVector } = prog;
     const active = stages.find((s) => s.status === 'active');
     const R = 52, C = 2 * Math.PI * R;
@@ -254,6 +499,19 @@ function Overview({ prog, status, scanning, finished, contract, elapsed, startPi
                 </div>
                 <motion.h3 key={headline} initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} className="text-[22px] font-bold tracking-tight">{headline}</motion.h3>
                 <motion.p key={desc} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-sm text-gray-400 leading-relaxed mt-2 min-h-[3em] max-w-[60ch]">{desc}</motion.p>
+                {status === 'error' && errorMsg && (
+                    <div className="mt-2 flex items-start gap-2 text-[13px] text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2.5 max-w-[60ch]">
+                        <Ban size={15} className="text-rose-400 mt-0.5 shrink-0" />
+                        <span>{errorMsg}</span>
+                    </div>
+                )}
+                {status === 'idle' && (
+                    <div className="text-xs text-muted mt-1 max-w-[60ch]">
+                        <span className="text-text">1 contract</span> → full audit ·
+                        <span className="text-text"> several files or a folder</span> → multi-file scan.
+                        <br />Click <span className="text-secondary">Start</span> (Cmd/Ctrl-click to pick many) — or just <span className="text-secondary">drag them onto the page</span>.
+                    </div>
+                )}
                 <div className="flex flex-wrap gap-2 mt-4">
                     {AGENTS.map((a) => {
                         const st = stages.find((s) => s.key === a.key)?.status;

@@ -54,14 +54,24 @@ async def run_pipeline_async(contract_path: str):
 
     # --- PHASE 1: SLITHER DETECTION (Sequential) ---
     print("\n[Phase 1] Running Detective Agent (Slither)...")
+    _err_file = os.path.join(OUTPUT_BASE, "_pipeline_error.txt")
+    if os.path.exists(_err_file):
+        os.remove(_err_file)
+
+    def _fail(msg):
+        print(f"❌ {msg}")
+        os.makedirs(OUTPUT_BASE, exist_ok=True)
+        with open(_err_file, "w", encoding="utf-8") as fh:
+            fh.write(msg)
+
     try:
         slither_output = run_detective_agent(contract_path, SLITHER_OUT)
         if "error" in slither_output:
-            print(f"❌ Slither Failed: {slither_output['error']}")
+            _fail(slither_output["error"])
             return
         print(f"[Phase 1] SUCCESS. Found {len(slither_output.get('issues', []))} potential issues.")
     except Exception as e:
-        print(f"[Phase 1] FAILED. Error in RunSlither.py: {e}")
+        _fail(f"Detection failed: {e}")
         return
 
     # --- PHASE 2 & 3: PARALLEL AI AGENTS ---

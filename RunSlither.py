@@ -74,20 +74,49 @@ def run_detective_agent(contract_path: str, output_json_path: str = None) -> dic
         print("Slither finished with exit code (findings likely detected).")
         slither_output = clean_and_parse_json(e.stdout or "")
         if "results" not in slither_output:
-            return {"contract": os.path.basename(contract_path), "error": e.stderr or e.stdout or "Unknown error"}
+            blob = (e.stderr or "") + (e.stdout or "")
+            # Most common single-file failure: the contract imports other files that
+            # weren't uploaded, so solc can't compile it. Give a clear, actionable message.
+            try:
+                src = open(contract_path, encoding="utf-8").read()
+            except OSError:
+                src = ""
+            imports = re.findall(r'import\s+(?:[^;]*\s+from\s+)?["\']([^"\']+)["\']', src)
+            if imports and ("not found" in blob.lower() or "source" in blob.lower()
+                            or "import" in blob.lower() or not blob.strip()):
+                return {"contract": os.path.basename(contract_path),
+                        "error": ("This contract imports other files (" + ", ".join(imports[:3]) +
+                                  "). Upload the whole project together — drag the folder or select all "
+                                  "the .sol files at once — so the imports can be resolved.")}
+            return {"contract": os.path.basename(contract_path), "error": blob.strip() or "Unknown error"}
     except Exception as e:
         return {"contract": os.path.basename(contract_path), "error": str(e)}
 
-    # Format Results
-    issues = [
-        {
+    # Format Results. Keep Slither's own line number (from its source mapping) —
+    # Slither has already localised the finding, so this is the authoritative line
+    # and the recall floor: later LLM stages may refine it, never lose it.
+    def _primary_loc(finding):
+        """Return (filename_short, first_line) for the finding's primary element.
+        In a multi-file project each finding is anchored to the file it lives in."""
+        for el in finding.get("elements", []) or []:
+            sm = el.get("source_mapping") or {}
+            lines = sm.get("lines") or []
+            if lines:
+                fn = sm.get("filename_short") or sm.get("filename_relative") or ""
+                return (os.path.basename(fn) or None), min(lines)
+        return None, None
+
+    issues = []
+    for f in slither_output.get("results", {}).get("detectors", []):
+        fname, line = _primary_loc(f)
+        issues.append({
             "check": f.get("check"),
             "description": f.get("description", "").strip(),
             "impact": f.get("impact"),
-            "confidence": f.get("confidence")
-        } 
-        for f in slither_output.get("results", {}).get("detectors", [])
-    ]
+            "confidence": f.get("confidence"),
+            "slither_line": line,
+            "slither_file": fname,
+        })
 
     agent_output = {"contract": os.path.basename(contract_path), "issues": issues}
 

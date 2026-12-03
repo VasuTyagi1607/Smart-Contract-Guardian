@@ -84,6 +84,27 @@ def pragma_supports_forge(source: str) -> bool:
     return (int(m.group(1)), int(m.group(2))) >= (0, 6)
 
 
+_IMPORT_RE = re.compile(r'''(import\s+(?:\{[^}]*\}\s+from\s+)?["'])([^"']+)(["'])''')
+
+
+def _flatten_imports(source: str) -> str:
+    """Rewrite every import path to ./<basename> so a flat src/ dir resolves them."""
+    return _IMPORT_RE.sub(lambda m: m.group(1) + "./" + os.path.basename(m.group(2)) + m.group(3), source)
+
+
+def unresolvable_imports(source: str, available) -> list:
+    """Imports we CANNOT satisfy in the lab: non-relative ones (OpenZeppelin, forge-std)
+    or relative ones whose file we weren't given. `available` = set of sibling basenames."""
+    avail = set(available or ())
+    bad = []
+    for m in _IMPORT_RE.finditer(source):
+        path = m.group(2)
+        base = os.path.basename(path)
+        if not path.startswith(".") or base not in avail:
+            bad.append(path)
+    return bad
+
+
 def has_external_imports(source: str) -> bool:
     """True if the contract pulls in other files (OpenZeppelin, ./Other.sol...).
 
@@ -98,8 +119,12 @@ def contract_names(source: str):
     return re.findall(r'\bcontract\s+([A-Za-z_]\w*)', source)
 
 
-def run_exploit(target_source: str, test_source: str, run_id: str = "0", timeout: int = 150) -> dict:
-    """Write target + test into an isolated lab and run `forge test`.
+def run_exploit(target_source: str, test_source: str, run_id: str = "0", timeout: int = 150,
+                extra_sources: dict = None) -> dict:
+    """Write target (+ any sibling imports) + test into an isolated lab and run forge.
+
+    `extra_sources` = {basename: source} for files the target imports (project mode),
+    so linked contracts (Bank importing Ownable/SafeMathLib) compile and run for real.
 
     Returns {compiled, passed, output}.
       - compiled=False -> the PoC didn't even build (syntax / API mismatch)
@@ -107,8 +132,14 @@ def run_exploit(target_source: str, test_source: str, run_id: str = "0", timeout
       - passed=True -> exploit confirmed
     """
     lab = _ensure_run_lab(run_id)
+    extra_sources = extra_sources or {}
+    tgt = _flatten_imports(target_source) if extra_sources else target_source
     with open(os.path.join(lab, "src", "Target.sol"), "w", encoding="utf-8") as f:
-        f.write(target_source)
+        f.write(tgt)
+    # Drop every sibling import flat into src/ so ./<basename> resolves.
+    for base, content in extra_sources.items():
+        with open(os.path.join(lab, "src", os.path.basename(base)), "w", encoding="utf-8") as f:
+            f.write(_flatten_imports(content))
     with open(os.path.join(lab, "test", "Exploit.t.sol"), "w", encoding="utf-8") as f:
         f.write(test_source)
 
