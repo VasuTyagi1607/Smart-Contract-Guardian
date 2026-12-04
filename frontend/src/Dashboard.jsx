@@ -217,10 +217,10 @@ export default function Dashboard() {
 
             {/* Top bar */}
             <div className="relative z-20 sticky top-0 flex items-center gap-3 px-4 md:px-11 py-3 bg-background/85 backdrop-blur border-b border-border">
-                <Logo size={46} />
+                <Logo size={92} />
                 <div>
-                    <div className="text-sm font-bold text-white tracking-tight">Smart Contract Guardian</div>
-                    <div className="font-mono text-[11px] text-muted">{contract || 'no contract loaded'}</div>
+                    <div className="text-2xl font-bold text-white tracking-tight">Smart Contract Guardian</div>
+                    <div className="font-mono text-[13px] text-muted">{contract || 'no contract loaded'}</div>
                 </div>
                 <div className="ml-auto flex items-center gap-5">
                     {!multiFiles && [['findings', staticFindings.length, 'text-sky-400'], ['logic', logicFindings.length, 'text-violet-400'], ['exploits', confirmed, 'text-emerald-400']].map(([l, v, c]) => (
