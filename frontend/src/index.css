@@ -18,8 +18,49 @@ body {
   z-index: 0;
   pointer-events: none;
   background:
-    radial-gradient(60vw 60vw at 85% -10%, rgba(56, 189, 248, 0.10), transparent 60%),
-    radial-gradient(55vw 55vw at 0% 110%, rgba(251, 113, 133, 0.07), transparent 60%);
+    radial-gradient(52vw 52vw at 88% -8%, rgba(56, 189, 248, 0.16), transparent 60%),
+    radial-gradient(46vw 46vw at 4% 108%, rgba(52, 211, 153, 0.12), transparent 60%),
+    radial-gradient(40vw 40vw at 50% 42%, rgba(167, 139, 250, 0.06), transparent 62%),
+    radial-gradient(70vw 30vw at 50% -5%, rgba(226, 236, 248, 0.05), transparent 70%);
+  animation: ambientDrift 24s ease-in-out infinite alternate;
+}
+@keyframes ambientDrift {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to   { transform: translate3d(-1.5%, 1%, 0) scale(1.04); }
+}
+
+/* A faint hex/grid base under the node network for extra technical texture. */
+.app-grid {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(130, 170, 215, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(130, 170, 215, 0.045) 1px, transparent 1px);
+  background-size: 48px 48px;
+  -webkit-mask-image: radial-gradient(circle at 50% 36%, #000 0%, rgba(0,0,0,0.3) 55%, transparent 88%);
+          mask-image: radial-gradient(circle at 50% 36%, #000 0%, rgba(0,0,0,0.3) 55%, transparent 88%);
+  animation: gridDrift 60s linear infinite;
+}
+@keyframes gridDrift {
+  from { background-position: 0 0, 0 0; }
+  to   { background-position: 48px 48px, 48px 48px; }
+}
+
+/* The animated node-network (blockchain / circuit) — the main background pattern. */
+.bg-fx {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  -webkit-mask-image: radial-gradient(120% 120% at 50% 50%, #000 62%, transparent 100%);
+          mask-image: radial-gradient(120% 120% at 50% 50%, #000 62%, transparent 100%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-ambient, .app-grid { animation: none; }
 }
 
 ::selection {

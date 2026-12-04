@@ -28,6 +28,13 @@ export function parseProgress(lines, status) {
     const forgeMode = has(/RUNNING exploits with forge/);
     const manualsOnly = has(/manuals only/);
 
+    // Independent completion of the two parallel stages, so the pipeline visibly
+    // "travels" instead of both spinning together until the gatekeeper starts.
+    const batchTotal = +grab(text, /in (\d+) batch\(es\)/) || 0;
+    const batchDone = count(text, /Batch \d+\/\d+ (?:complete|unavailable)/g);
+    const verifyDone = (batchTotal > 0 && batchDone >= batchTotal) || gk || p45;
+    const logicDone = has(/Logic audit complete/) || gk || p45;
+
     const st = (started, done) => {
         if (errored) return started && !done ? 'error' : (done ? 'done' : 'pending');
         if (finished || done) return 'done';
@@ -37,8 +44,8 @@ export function parseProgress(lines, status) {
 
     const stages = [
         { key: 'detective', label: 'Detective', sub: issues ? `${issues} issues flagged` : (solc ? `solc ${solc}` : 'Slither static scan'), status: st(p1, p1done || p23) },
-        { key: 'verify', label: 'Verifier', sub: 'Filtering false positives', status: st(p23, gk || p45) },
-        { key: 'logic', label: 'Logic Auditor', sub: logicFound ? `${logicFound} logic bugs` : 'Four-lens reasoning', status: st(p23, gk || p45) },
+        { key: 'verify', label: 'Verifier', sub: batchTotal ? `batch ${Math.min(batchDone, batchTotal)}/${batchTotal}` : 'Filtering false positives', status: st(p23, verifyDone) },
+        { key: 'logic', label: 'Logic Auditor', sub: logicFound ? `${logicFound} logic bugs` : 'Four-lens reasoning', status: st(p23, logicDone) },
         { key: 'gatekeeper', label: 'Gatekeeper', sub: rejected ? `${rejected} rejected` : 'Validating citations', status: st(gk, p45) },
         { key: 'redteam', label: 'Red Team', sub: forgeMode ? 'Running forge exploits' : (manualsOnly ? 'Writing manuals' : (confirmed ? `${confirmed} confirmed` : 'Exploiting')), status: st(p45, p6) },
         { key: 'report', label: 'Report', sub: 'PDF + auto-fix', status: st(p6, finished) },

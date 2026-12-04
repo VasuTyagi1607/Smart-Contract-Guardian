@@ -15,6 +15,8 @@ import LogicAudit from './components/LogicAudit';
 import RedTeamTerminal from './components/RedTeamTerminal';
 import DiffViewer from './components/DiffViewer';
 import ExploitSimulation from './components/ExploitSimulation';
+import Logo from './components/Logo';
+import BackgroundFX from './components/BackgroundFX';
 
 const API_BASE = 'http://localhost:8010';
 const MAX_MULTI_FILES = 5;   // keep in sync with backend MAX_FILES
@@ -199,6 +201,7 @@ export default function Dashboard() {
     return (
         <div {...getDropProps()} className="relative min-h-screen bg-background text-text font-sans">
             <div className="app-ambient" />
+            <BackgroundFX />
             <input ref={fileRef} type="file" accept=".sol" multiple className="hidden" onChange={onFile} />
             <input {...getDropInput()} />
 
@@ -214,8 +217,11 @@ export default function Dashboard() {
 
             {/* Top bar */}
             <div className="relative z-20 sticky top-0 flex items-center gap-3 px-4 md:px-11 py-3 bg-background/85 backdrop-blur border-b border-border">
-                <div className="w-8 h-8 rounded-lg grid place-items-center bg-gradient-to-br from-secondary/20 to-primary/10 border border-secondary/30 text-secondary"><Shield size={18} /></div>
-                <div><div className="text-sm font-bold text-white">Audit Report</div><div className="font-mono text-[11px] text-muted">{contract || 'no contract loaded'}</div></div>
+                <Logo size={46} />
+                <div>
+                    <div className="text-sm font-bold text-white tracking-tight">Smart Contract Guardian</div>
+                    <div className="font-mono text-[11px] text-muted">{contract || 'no contract loaded'}</div>
+                </div>
                 <div className="ml-auto flex items-center gap-5">
                     {!multiFiles && [['findings', staticFindings.length, 'text-sky-400'], ['logic', logicFindings.length, 'text-violet-400'], ['exploits', confirmed, 'text-emerald-400']].map(([l, v, c]) => (
                         <div key={l} className="text-right hidden sm:block"><div className={`text-base font-bold tabular-nums ${c}`}>{v}</div><div className="font-mono text-[8.5px] uppercase tracking-wider text-muted">{l}</div></div>

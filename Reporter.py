@@ -283,6 +283,85 @@ def generate_pdf_report(contract_path, slither_json_path, logic_json_path, outpu
     pdf.set_text_color(120, 120, 120)
     pdf.multi_cell(0, 5, _s("Findings reference the SWC Registry (swcregistry.io) where applicable."))
 
+    # ---------------- Multi-Agent Pipeline Analysis ----------------
+    # Gather per-stage contribution so the report explains HOW the result was produced.
+    verified_all = (slither_data or {}).get("verified_vulnerabilities", [])
+    verified_kept = [v for v in verified_all if v.get("is_vulnerability")]
+    logic_all = (logic_data or {}).get("logic_vulnerabilities", [])
+    manual_dir = os.path.join("SmartAudit", "red_team_manuals")
+    exploits = []
+    if os.path.isdir(manual_dir):
+        for mf in sorted(os.listdir(manual_dir)):
+            if mf.endswith(".md"):
+                txt = open(os.path.join(manual_dir, mf), encoding="utf-8").read()
+                verdict = ("CONFIRMED" if "STATUS:CONFIRMED" in txt
+                           else "UNCONFIRMED" if "STATUS:UNCONFIRMED" in txt else "NOT EXECUTED")
+                title = mf[:-3].replace("RedTeam_Manual_", "").replace("_", " ").strip()
+                exploits.append({"title": title, "verdict": verdict})
+    confirmed_n = sum(1 for e in exploits if e["verdict"] == "CONFIRMED")
+    fixed_path = os.path.join("SmartAudit", "fixed_contracts", f"Fixed_{contract_name}")
+    fixed_made = os.path.exists(fixed_path)
+
+    pdf.add_page()
+    pdf.chapter_title("Multi-Agent Pipeline Analysis")
+    pdf.set_font("Helvetica", "", 10)
+    pdf.set_text_color(35, 35, 35)
+    pdf.multi_cell(0, 5.5, _s(
+        "The audit runs as a six-stage multi-agent pipeline. Each stage is a specialised agent that "
+        "reads the previous stage's output and adds to it. Static analysis provides a high-recall floor, "
+        "language models add semantic reasoning and a deterministic gatekeeper keeps every finding "
+        "grounded in the real source code. The contribution of each stage to this audit is below."))
+    pdf.ln(5)
+
+    # stage table
+    def _row(stage, agent, contrib, head=False):
+        if head:
+            pdf.set_font("Helvetica", "B", 9); pdf.set_fill_color(236, 238, 241); pdf.set_text_color(40, 40, 40)
+        else:
+            pdf.set_font("Helvetica", "", 9); pdf.set_fill_color(255, 255, 255); pdf.set_text_color(45, 45, 45)
+        y0 = pdf.get_y()
+        pdf.multi_cell(42, 6, _s(stage), 1, "L", head); y1 = pdf.get_y()
+        pdf.set_xy(pdf.l_margin + 42, y0)
+        pdf.multi_cell(42, 6, _s(agent), 1, "L", head); y2 = pdf.get_y()
+        pdf.set_xy(pdf.l_margin + 84, y0)
+        pdf.multi_cell(0, 6, _s(contrib), 1, "L", head)
+        pdf.set_y(max(y1, y2, pdf.get_y()))
+    _row("Stage", "Agent", "Contribution to this audit", head=True)
+    _row("1. Detective", "Slither", "Static scan; raw patterns flagged with line numbers (recall floor)")
+    _row("2. Verification", "LLM (20b)", f"Reviewed static flags; {len(verified_kept)} kept as real after de-noising")
+    _row("3. Logic Audit", "LLM (120b)", f"Four-lens semantic review; {len(logic_all)} logic-level issue(s) found")
+    _row("4. Gatekeeper", "Deterministic", "Each finding matched to real source; hallucinations rejected")
+    _row("5. Red Team", "Foundry", f"{len(exploits)} exploit(s) generated; {confirmed_n} CONFIRMED by live forge run")
+    _row("6. Remediation", "LLM (120b)", "Hardened contract generated" if fixed_made else "No fix generated")
+    pdf.ln(6)
+    pdf.set_font("Helvetica", "B", 10); pdf.set_text_color(40, 40, 40)
+    pdf.cell(0, 6, "Pipeline Outcome", 0, 1)
+    pdf.set_font("Helvetica", "", 10); pdf.set_text_color(45, 45, 45)
+    pdf.multi_cell(0, 5.5, _s(
+        f"{len(verified_kept) + len(logic_all)} confirmed finding(s) ({len(verified_kept)} static, "
+        f"{len(logic_all)} logic) survived grounding. Of {len(exploits)} exploit attempt(s), "
+        f"{confirmed_n} were proven by an actual Foundry execution against the contract - not merely "
+        f"described. A hardened version of the contract was {'produced' if fixed_made else 'not produced'}."))
+
+    # ---------------- Exploit Verification (Red Team) ----------------
+    if exploits:
+        pdf.ln(6)
+        pdf.set_font("Helvetica", "B", 11); pdf.set_text_color(25, 25, 25)
+        pdf.cell(0, 8, "Exploit Verification (Red Team)", 0, 1)
+        pdf.set_font("Helvetica", "B", 9); pdf.set_fill_color(236, 238, 241); pdf.set_text_color(40, 40, 40)
+        pdf.cell(0, 8, " Exploit", 1, 0, "L", True)
+        pdf.set_x(pdf.w - pdf.r_margin - 44); pdf.cell(44, 8, "Foundry Verdict", 1, 1, "C", True)
+        for e in exploits:
+            vrgb = (39, 174, 96) if e["verdict"] == "CONFIRMED" else (243, 156, 18) if e["verdict"] == "UNCONFIRMED" else (127, 140, 141)
+            pdf.set_font("Helvetica", "", 9); pdf.set_text_color(45, 45, 45); pdf.set_fill_color(255, 255, 255)
+            y0 = pdf.get_y()
+            pdf.multi_cell(pdf.w - pdf.l_margin - pdf.r_margin - 44, 7, _s(e["title"]), 1, "L")
+            y1 = pdf.get_y()
+            pdf.set_xy(pdf.w - pdf.r_margin - 44, y0)
+            pdf.set_font("Helvetica", "B", 9); pdf.set_fill_color(*vrgb); pdf.set_text_color(255, 255, 255)
+            pdf.cell(44, y1 - y0, e["verdict"], 1, 1, "C", True)
+            pdf.set_y(y1)
+
     # ---------------- Detailed findings ----------------
     pdf.add_page()
     pdf.chapter_title("Detailed Findings")

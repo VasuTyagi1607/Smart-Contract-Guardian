@@ -111,7 +111,11 @@ async def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File
     manager.current_contract = file.filename
     manager.error = None
     manager.set_status("starting")
-    
+    # Clear the live-progress buffer SYNCHRONOUSLY here, before returning, so the
+    # frontend's first poll can never see the previous run's "completed" / finished
+    # state (which otherwise flashes "Audit complete" the moment a new file is uploaded).
+    progress.reset()
+
     # Start background task
     background_tasks.add_task(run_audit_task, file_path)
 
